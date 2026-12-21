@@ -581,6 +581,11 @@ Single-host deployments use `local` file/vector storage with a unified `storage.
       <td><code>idle_backend: "redis"</code> requires top-level <code>expiry</code></td>
     </tr>
     <tr>
+      <td class="ov-key"><code>archive_retry</code></td>
+      <td class="ov-def"><code>false</code> / <code>600</code> s / <code>5</code></td>
+      <td>Re-enqueue archives whose extraction failed with a transient model error (429, 5xx, timeout). <code>enabled</code>, <code>check_interval_seconds</code>, <code>initial_backoff_seconds</code> (doubles per retry), <code>max_attempts</code>, <code>max_retries_per_sweep</code></td>
+    </tr>
+    <tr>
       <td class="ov-key"><code>expiry.*</code></td>
       <td class="ov-def"><code>shard_count: 128</code></td>
       <td><code>service_name</code>, <code>cache.instance</code> (Redis <code>default_ttl_seconds: 0</code>), <code>publisher_separate_process: true</code>, <code>session_consumer_concurrency: 8</code></td>

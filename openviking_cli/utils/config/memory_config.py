@@ -41,6 +41,39 @@ class SessionAutoCommitConfig(BaseModel):
     )
 
 
+class ArchiveRetryConfig(BaseModel):
+    """Server-wide controls for retrying archives whose memory extraction failed."""
+
+    enabled: bool = Field(
+        default=False,
+        description=(
+            "When enabled, a background sweep re-enqueues archives whose Phase 2 "
+            "memory extraction failed with a transient model error (HTTP 429, 5xx "
+            "or timeout), using the same checks as the archive retry endpoint. "
+            "Disabled by default."
+        ),
+    )
+    check_interval_seconds: float = Field(default=600.0, gt=0)
+    initial_backoff_seconds: float = Field(
+        default=600.0,
+        ge=0,
+        description=(
+            "Minimum wait after a failure before the first retry. The wait doubles "
+            "after every retry of the same archive."
+        ),
+    )
+    max_attempts: int = Field(
+        default=5,
+        ge=1,
+        description="Maximum number of automatic retries per archive.",
+    )
+    max_retries_per_sweep: int = Field(
+        default=5,
+        ge=1,
+        description="Maximum number of archives re-enqueued in one sweep.",
+    )
+
+
 class MemoryConfig(BaseModel):
     """Memory configuration for OpenViking."""
 
@@ -124,6 +157,10 @@ class MemoryConfig(BaseModel):
     session_auto_commit: SessionAutoCommitConfig = Field(
         default_factory=SessionAutoCommitConfig,
         description="Server-wide controls for automatic session commits.",
+    )
+    archive_retry: ArchiveRetryConfig = Field(
+        default_factory=ArchiveRetryConfig,
+        description="Server-wide controls for retrying failed memory extractions.",
     )
 
     @model_validator(mode="before")

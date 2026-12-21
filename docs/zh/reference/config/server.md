@@ -581,6 +581,11 @@ openviking-server --config /path/to/ov.conf
       <td><code>idle_backend: "redis"</code> 时必填顶层 <code>expiry</code></td>
     </tr>
     <tr>
+      <td class="ov-key"><code>archive_retry</code></td>
+      <td class="ov-def"><code>false</code> / <code>600</code> 秒 / <code>5</code></td>
+      <td>自动重新入队因瞬时模型错误（429、5xx、超时）而提取失败的归档。<code>enabled</code>、<code>check_interval_seconds</code>、<code>initial_backoff_seconds</code>（每次重试翻倍）、<code>max_attempts</code>、<code>max_retries_per_sweep</code></td>
+    </tr>
+    <tr>
       <td class="ov-key"><code>expiry.*</code></td>
       <td class="ov-def"><code>shard_count: 128</code></td>
       <td><code>service_name</code>、<code>cache.instance</code>（Redis 须 <code>default_ttl_seconds: 0</code>）、<code>publisher_separate_process: true</code>、<code>session_consumer_concurrency: 8</code></td>
