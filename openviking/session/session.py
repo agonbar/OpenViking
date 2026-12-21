@@ -48,6 +48,7 @@ from openviking.server.identity import RequestContext, Role
 from openviking.service.task.work_index import bind_task_context
 from openviking.session import working_memory as wm
 from openviking.session.archive_store import (
+    ArchiveState,
     ArchiveStore,
     _ArchiveMessagesCorruptError,
     extract_abstract_from_summary,
@@ -3352,6 +3353,17 @@ class Session:
             ),
             "current_messages": current_messages,
         }
+
+    async def list_failed_archives(self) -> List[ArchiveState]:
+        """Return the archives that carry a ``.failed.json`` marker."""
+        return [state for state in await self._archives.scan_states() if state.state == "failed"]
+
+    async def archive_messages_sha256(self, archive_id: str) -> str:
+        """Return the hash ``retry_archive`` expects for ``archive_id``."""
+        state = await self._archives.read_state(archive_id)
+        if state is None:
+            raise NotFoundError(archive_id, "session archive")
+        return await self._archives.messages_sha256(state.archive_uri)
 
     async def get_session_archive(self, archive_id: str) -> Dict[str, Any]:
         """Get one archive by archive ID.

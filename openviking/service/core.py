@@ -39,6 +39,7 @@ from openviking.service.resource.service import ResourceService
 from openviking.service.rule.cleanup import RuleCleanupScheduler
 from openviking.service.rule.service import RuleService
 from openviking.service.search.service import SearchService
+from openviking.service.session.archive_retry import ArchiveRetryScheduler
 from openviking.service.session.auto_commit import SessionAutoCommitScheduler
 from openviking.service.session.service import SessionService
 from openviking.service.task.tracker import get_task_tracker, set_task_tracker
@@ -78,7 +79,7 @@ from openviking_cli.utils.config.agent_evolution_config import AgentEvolutionCon
 from openviking_cli.utils.config.config_loader import load_json_config
 from openviking_cli.utils.config.config_utils import DEFAULT_SERVICE_NAME
 from openviking_cli.utils.config.git_config import GitConfig
-from openviking_cli.utils.config.memory_config import SessionAutoCommitConfig
+from openviking_cli.utils.config.memory_config import ArchiveRetryConfig, SessionAutoCommitConfig
 from openviking_cli.utils.config.open_viking_config import (
     OpenVikingConfigSingleton,
     initialize_openviking_config,
@@ -138,6 +139,7 @@ class OpenVikingService:
         self._watch_manager: Optional[WatchManager] = None
         self._watch_runtime: Optional[WatchRuntime] = None
         self._session_auto_commit_scheduler: Optional[SessionAutoCommitScheduler] = None
+        self._archive_retry_scheduler: Optional[ArchiveRetryScheduler] = None
         self._rule_cleanup_scheduler: Optional[RuleCleanupScheduler] = None
         self._expiry_runtime: Optional["ExpiryRuntime"] = None
         self._usage_reporter: Optional[Any] = None
@@ -830,6 +832,19 @@ class OpenVikingService:
             )
         else:
             self._session_auto_commit_scheduler = None
+        try:
+            archive_retry_config = get_openviking_config().memory.archive_retry
+        except Exception:
+            archive_retry_config = ArchiveRetryConfig()
+        self._archive_retry_scheduler = (
+            ArchiveRetryScheduler(
+                self._session_service,
+                archive_retry_config,
+                check_interval=archive_retry_config.check_interval_seconds,
+            )
+            if archive_retry_config.enabled
+            else None
+        )
         self._debug_service.set_dependencies(
             vikingdb=self._vikingdb_manager,
             config=self._config,
@@ -1045,6 +1060,8 @@ class OpenVikingService:
             await self._watch_runtime.start()
         if self._session_auto_commit_scheduler is not None:
             await self._session_auto_commit_scheduler.start()
+        if self._archive_retry_scheduler is not None:
+            await self._archive_retry_scheduler.start()
         if self._rule_cleanup_scheduler is not None:
             await self._rule_cleanup_scheduler.start()
         if self._compile_scheduler is not None:
@@ -1112,6 +1129,9 @@ class OpenVikingService:
         if getattr(self, "_session_auto_commit_scheduler", None):
             await self._session_auto_commit_scheduler.stop()
             logger.info("SessionAutoCommitScheduler stopped")
+        if getattr(self, "_archive_retry_scheduler", None):
+            await self._archive_retry_scheduler.stop()
+            logger.info("ArchiveRetryScheduler stopped")
         rule_cleanup_scheduler = getattr(self, "_rule_cleanup_scheduler", None)
         if rule_cleanup_scheduler:
             await rule_cleanup_scheduler.stop()
@@ -1168,6 +1188,7 @@ class OpenVikingService:
         self._compile_scheduler = None
         self._watch_runtime = None
         self._session_auto_commit_scheduler = None
+        self._archive_retry_scheduler = None
         self._rule_cleanup_scheduler = None
         if self._queue_manager:
             await asyncio.to_thread(self._queue_manager.stop)
