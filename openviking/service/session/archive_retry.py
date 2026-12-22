@@ -53,7 +53,7 @@ def is_retry_due(
 
 
 class ArchiveRetryScheduler(SessionAutoCommitScheduler):
-    """Periodically retry failed archives through ``Session.retry_archive``.
+    """Periodically retry failed archives through ``SessionService.retry_archive``.
 
     Reuses the auto-commit scheduler's loop and session listing. The retry itself,
     with its busy, ownership and hash checks, stays in ``Session.retry_archive``.
@@ -94,7 +94,7 @@ class ArchiveRetryScheduler(SessionAutoCommitScheduler):
     async def _retry_session(
         self, session_id: str, ctx: RequestContext, now: datetime, limit: int
     ) -> int:
-        session = await self._session_service.get(session_id, ctx, load_messages=False)
+        session = await self._session_service.open(session_id, ctx)
         accepted = 0
         for state in await session.list_failed_archives():
             if accepted >= limit:
@@ -115,8 +115,10 @@ class ArchiveRetryScheduler(SessionAutoCommitScheduler):
                 state.failed, attempts, now, self._config.initial_backoff_seconds
             ):
                 continue
-            result = await session.retry_archive(
+            result = await self._session_service.retry_archive(
+                session_id,
                 state.archive_id,
+                ctx,
                 expected_messages_sha256=await session.archive_messages_sha256(state.archive_id),
             )
             if result.get("status") == "accepted":
