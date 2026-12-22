@@ -420,7 +420,7 @@
         },
         "max_retries_per_sweep": {
           "default": 5,
-          "description": "Maximum number of archives re-enqueued in one sweep.",
+          "description": "Maximum number of archives re-enqueued per user in one sweep.",
           "minimum": 1,
           "title": "Max Retries Per Sweep",
           "type": "integer"

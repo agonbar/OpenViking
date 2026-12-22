@@ -63,15 +63,16 @@ class ArchiveRetryScheduler(SessionAutoCommitScheduler):
         self._scan_failures = 0
         now = datetime.now(timezone.utc)
         limit = self._config.max_retries_per_sweep
-        accepted = 0
+        accepted: Dict[tuple[str, str], int] = {}
         agfs = self._get_agfs_client()
         async for meta_path in self._iter_session_meta_paths(agfs):
-            if accepted >= limit:
-                break
             session_id = _session_id_from_meta_path(meta_path)
             account_id = _account_id_from_meta_path(meta_path)
             user_id = _user_id_from_meta_path(meta_path)
             if not session_id or not account_id or not user_id:
+                continue
+            user = (account_id, user_id)
+            if accepted.get(user, 0) >= limit:
                 continue
             await self._pace_scan_read()
             ctx = RequestContext(
@@ -79,7 +80,9 @@ class ArchiveRetryScheduler(SessionAutoCommitScheduler):
                 role=Role.USER,
             )
             try:
-                accepted += await self._retry_session(session_id, ctx, now, limit - accepted)
+                accepted[user] = accepted.get(user, 0) + await self._retry_session(
+                    session_id, ctx, now, limit - accepted.get(user, 0)
+                )
             except Exception as exc:
                 self._scan_failures += 1
                 logger.info(
@@ -88,8 +91,8 @@ class ArchiveRetryScheduler(SessionAutoCommitScheduler):
                     type(exc).__name__,
                     extra={"degraded": True, "error_type": type(exc).__name__},
                 )
-        if accepted:
-            logger.info("archive retry sweep completed accepted=%d", accepted)
+        if any(accepted.values()):
+            logger.info("archive retry sweep completed accepted=%d", sum(accepted.values()))
 
     async def _retry_session(
         self, session_id: str, ctx: RequestContext, now: datetime, limit: int
