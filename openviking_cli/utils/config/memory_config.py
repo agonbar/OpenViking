@@ -70,7 +70,7 @@ class ArchiveRetryConfig(BaseModel):
     max_retries_per_sweep: int = Field(
         default=5,
         ge=1,
-        description="Maximum number of archives re-enqueued in one sweep.",
+        description="Maximum number of archives re-enqueued per user in one sweep.",
     )
 
 

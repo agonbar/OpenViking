@@ -187,3 +187,43 @@ async def test_skipped_retry_does_not_use_the_sweep_budget():
     await scheduler._scan_once()
 
     assert len(session.retried) == 2
+
+
+@pytest.mark.asyncio
+async def test_sweep_limit_applies_to_each_user_separately():
+    old = _failed("Error code: 503 - unavailable", age_seconds=10_000)
+    sessions = {
+        "s1": _FakeSession([_state("archive_001", old), _state("archive_002", old)]),
+        "s2": _FakeSession([_state("archive_001", old)]),
+        "s3": _FakeSession([_state("archive_001", old)]),
+    }
+    owners = {"s1": "user1", "s2": "user1", "s3": "user2"}
+
+    async def open_session(session_id, ctx):
+        return sessions[session_id]
+
+    async def retry_archive(session_id, archive_id, ctx, *, expected_messages_sha256):
+        assert ctx.user.user_id == owners[session_id]
+        sessions[session_id].retried.append(archive_id)
+        return {"status": "accepted"}
+
+    async def paths(_agfs):
+        for session_id, user_id in owners.items():
+            yield f"/local/acct/user/{user_id}/sessions/{session_id}/.meta.json"
+
+    scheduler = ArchiveRetryScheduler(
+        SimpleNamespace(
+            viking_fs=_FakeVikingFS({}), open=open_session, retry_archive=retry_archive
+        ),
+        ArchiveRetryConfig(enabled=True, max_retries_per_sweep=2),
+        check_interval=1,
+    )
+    scheduler._iter_session_meta_paths = paths
+    scheduler._get_agfs_client = lambda: None
+    scheduler._pace_scan_read = _noop
+
+    await scheduler._scan_once()
+
+    assert sessions["s1"].retried == ["archive_001", "archive_002"]
+    assert sessions["s2"].retried == []
+    assert sessions["s3"].retried == ["archive_001"]
