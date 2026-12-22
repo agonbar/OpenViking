@@ -3261,10 +3261,9 @@ class Session:
 
     async def archive_messages_sha256(self, archive_id: str) -> str:
         """Return the hash ``retry_archive`` expects for ``archive_id``."""
-        state = await self._archives.read_state(archive_id)
-        if state is None:
-            raise NotFoundError(archive_id, "session archive")
-        return await self._archives.messages_sha256(state.archive_uri)
+        if not re.fullmatch(r"archive_[0-9]+", archive_id):
+            raise ValueError("Invalid archive ID")
+        return await self._archives.messages_sha256(f"{self._session_uri}/history/{archive_id}")
 
     async def get_session_archive(self, archive_id: str) -> Dict[str, Any]:
         """Get one archive by archive ID.
