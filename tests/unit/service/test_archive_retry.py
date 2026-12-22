@@ -87,7 +87,7 @@ def _state(archive_id: str, failed: dict) -> ArchiveState:
 class _FakeSession:
     def __init__(self, states, result=None):
         self._states = states
-        self._result = result or {"status": "accepted"}
+        self.result = result or {"status": "accepted"}
         self.retried: list[tuple[str, str]] = []
 
     async def list_failed_archives(self):
@@ -95,10 +95,6 @@ class _FakeSession:
 
     async def archive_messages_sha256(self, archive_id):
         return f"hash-{archive_id}"
-
-    async def retry_archive(self, archive_id, *, expected_messages_sha256):
-        self.retried.append((archive_id, expected_messages_sha256))
-        return self._result
 
 
 class _FakeVikingFS:
@@ -114,9 +110,15 @@ class _FakeVikingFS:
 
 
 def _scheduler(session, attempts=None, **config):
+    async def retry_archive(session_id, archive_id, ctx, *, expected_messages_sha256):
+        assert session_id == "s1" and ctx.user.user_id == "user1"
+        session.retried.append((archive_id, expected_messages_sha256))
+        return session.result
+
     service = SimpleNamespace(
         viking_fs=_FakeVikingFS(attempts or {}),
-        get=_get(session),
+        open=_open(session),
+        retry_archive=retry_archive,
     )
     scheduler = ArchiveRetryScheduler(
         service, ArchiveRetryConfig(enabled=True, **config), check_interval=1
@@ -131,14 +133,13 @@ def _scheduler(session, attempts=None, **config):
     return scheduler
 
 
-def _get(session):
-    async def get(session_id, ctx, *, load_messages=True):
+def _open(session):
+    async def open_session(session_id, ctx):
         assert session_id == "s1"
         assert ctx.account_id == "acct" and ctx.user.user_id == "user1"
-        assert load_messages is False
         return session
 
-    return get
+    return open_session
 
 
 async def _noop():
